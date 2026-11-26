@@ -1440,6 +1440,23 @@
     </div>
   </div>
 
+  <!-- IPHONE CALENDAR SHARE / FALLBACK MODAL -->
+  <div class="modal-backdrop" id="ics-fallback-modal">
+    <div class="modal-box" style="max-width:420px;">
+      <div class="card-header">
+        <h2 class="card-title">Hozzáadás iPhone Naptárhoz</h2>
+        <button type="button" class="btn btn-outline btn-sm" id="close-ics-fallback-btn">Bezárás</button>
+      </div>
+      <p style="font-size:0.9rem; margin-bottom:14px; color:var(--text-muted);">
+        A felugró megosztási ablakban koppints a <strong>Naptár</strong> ikonra, majd válaszd a <strong>Hozzáadás</strong> gombot.
+      </p>
+      <div style="display:flex; flex-direction:column; gap:10px;">
+        <button type="button" class="btn btn-primary" id="ics-fallback-share-btn" style="width:100%;">Megosztási ablak megnyitása (Naptár)</button>
+        <a class="btn btn-outline" id="ics-fallback-download-link" href="#" download="idopont.ics" style="width:100%;">Naptárfájl mentése (.ics)</a>
+      </div>
+    </div>
+  </div>
+
   <!-- MARK MATERIAL FINISHED MODAL -->
   <div class="modal-backdrop" id="finish-mat-modal">
     <div class="modal-box" style="max-width:420px;">
@@ -1771,36 +1788,69 @@
         return lines.join('\r\n');
       };
 
+      const icsFallbackModal = document.getElementById('ics-fallback-modal');
+      let pendingFallbackIcs = null;
+
+      document.getElementById('close-ics-fallback-btn').addEventListener('click', () => {
+        icsFallbackModal.classList.remove('open');
+      });
+
+      document.getElementById('ics-fallback-share-btn').addEventListener('click', () => {
+        if (!pendingFallbackIcs) return;
+        const { icsText, filename, title } = pendingFallbackIcs;
+        try {
+          const file = new File([icsText], filename, { type: 'text/calendar;charset=utf-8' });
+          if (navigator.share && (!navigator.canShare || navigator.canShare({ files: [file] }))) {
+            navigator.share({ files: [file], title: title || 'Szalon időpont' })
+              .then(() => icsFallbackModal.classList.remove('open'))
+              .catch(() => {});
+          }
+        } catch (e) {}
+      });
+
+      const openIcsFallbackModal = (icsText, filename, title) => {
+        pendingFallbackIcs = { icsText, filename, title };
+        const dataUri = 'data:text/calendar;charset=utf-8,' + encodeURIComponent(icsText);
+        const dlLink = document.getElementById('ics-fallback-download-link');
+        dlLink.href = dataUri;
+        dlLink.setAttribute('download', filename);
+        icsFallbackModal.classList.add('open');
+      };
+
       const openInIphoneCalendar = (apptsToExport, filename = 'idopont.ics') => {
         if (!apptsToExport || apptsToExport.length === 0) return;
         const icsText = buildIcsContent(apptsToExport);
-        const blob = new Blob([icsText], { type: 'text/calendar;charset=utf-8' });
-        const url = URL.createObjectURL(blob);
+        const title = apptsToExport.length === 1
+          ? `Időpont: ${apptsToExport[0].clientName}`
+          : 'Szalon időpontok';
 
         const isStandalone = window.navigator.standalone === true ||
           window.matchMedia('(display-mode: standalone)').matches;
 
         if (isStandalone) {
-          const win = window.open(url, '_blank');
-          if (!win) {
-            const a = document.createElement('a');
-            a.href = url;
-            a.target = '_blank';
-            a.rel = 'noopener';
-            document.body.appendChild(a);
-            a.click();
-            document.body.removeChild(a);
-          }
-        } else {
-          const a = document.createElement('a');
-          a.href = url;
-          a.download = filename;
-          a.style.display = 'none';
-          document.body.appendChild(a);
-          a.click();
-          document.body.removeChild(a);
+          try {
+            const file = new File([icsText], filename, { type: 'text/calendar;charset=utf-8' });
+            if (navigator.share && (!navigator.canShare || navigator.canShare({ files: [file] }))) {
+              navigator.share({ files: [file], title }).catch((err) => {
+                if (err && err.name === 'AbortError') return;
+                openIcsFallbackModal(icsText, filename, title);
+              });
+              return;
+            }
+          } catch (e) {}
+          openIcsFallbackModal(icsText, filename, title);
+          return;
         }
 
+        const blob = new Blob([icsText], { type: 'text/calendar;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        a.style.display = 'none';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
         setTimeout(() => URL.revokeObjectURL(url), 10000);
       };
 
