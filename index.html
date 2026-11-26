@@ -38,6 +38,7 @@ hr{border:0;border-top:1px solid var(--ac2)}
 .cal .has::after{content:"";position:absolute;bottom:3px;left:50%;width:6px;height:6px;margin-left:-3px;border-radius:50%;background:var(--ok)}
 .item{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid var(--ac2)}
 .item:last-child{border:0}
+.item>b{flex:none;white-space:nowrap}.item>div:first-child{min-width:0}
 .mu{color:var(--mu);font-size:13px}
 .chk{display:flex;align-items:center;gap:10px;padding:7px 0;color:var(--tx);font-size:16px}
 .chk input{width:22px;height:22px;margin:0;accent-color:var(--ac)}
@@ -57,17 +58,18 @@ const $=s=>document.querySelector(s),K='kozm_v1',pad=n=>String(n).padStart(2,'0'
 let D=JSON.parse(localStorage.getItem(K)||'null')||{ap:[],guests:[],mat:[],view:innerWidth>800?'asztali':'mobil',svc:[{id:1,n:'Szempilla festés',p:1500},{id:2,n:'Szemöldök festés',p:1000},{id:3,n:'Szemöldök formázás',p:500},{id:4,n:'Bajusz gyanta',p:3000}]};
 const save=()=>localStorage.setItem(K,JSON.stringify(D)),uid=()=>Date.now()+Math.floor(Math.random()*999);
 const iso=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
-const Ft=n=>(+n||0).toLocaleString('hu-HU')+' Ft';
+const Ft=n=>(+n||0).toLocaleString('hu-HU')+'\u00a0Ft';
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const T=[['cal','📅','Naptár'],['guest','👩','Vendégek'],['svc','💲','Árak'],['calc','🧮','Kalkulátor'],['mat','🧴','Anyagok'],['sum','📊','Összegzés']];
+const T=[['cal','📅','Naptár'],['sum','📊','Összegzés'],['calc','🧮','Kalkulátor'],['more','☰','További']],SUB=['svc','guest','mat'];
 let tab='cal',cur=new Date(),sel=iso(new Date()),cs=new Set(),sf=iso(new Date(Date.now()-30*864e5)),st=iso(new Date());
 const V={};
 function render(){
  document.body.classList.toggle('desk',D.view=='asztali');
  $('#vb').textContent=D.view=='asztali'?'🖥 Asztali':'📱 Mobil';
- $('#nav').innerHTML=T.map(([k,i,l])=>`<button class="${k==tab?'on':''}" onclick="tab='${k}';render()"><span>${i}</span>${l}</button>`).join('');
- $('#view').innerHTML=V[tab]();
+ $('#nav').innerHTML=T.map(([k,i,l])=>`<button class="${k==tab||(k=='more'&&SUB.includes(tab))?'on':''}" onclick="tab='${k}';render()"><span>${i}</span>${l}</button>`).join('');
+ $('#view').innerHTML=(SUB.includes(tab)?`<button class="b g" style="margin-bottom:12px" onclick="tab='more';render()">‹ További</button>`:'')+V[tab]();
 }
+V.more=()=>`<div class="card">${[['svc','💲','Árak'],['guest','👩','Vendégek'],['mat','🧴','Anyagok']].map(([k,i,l])=>`<div class="item" onclick="tab='${k}';render()"><span style="font-size:18px">${i} ${l}</span><span class="mu">›</span></div>`).join('')}</div>`;
 const mv=d=>{cur=new Date(cur.getFullYear(),cur.getMonth()+d,1);render()};
 V.cal=()=>{
  const y=cur.getFullYear(),m=cur.getMonth(),first=(new Date(y,m,1).getDay()+6)%7,n=new Date(y,m+1,0).getDate(),has=new Set(D.ap.map(a=>a.date)),td=iso(new Date());
@@ -79,19 +81,20 @@ V.cal=()=>{
 function openAp(id){
  const a=D.ap.find(x=>x.id==id)||{date:sel,from:'10:00',to:'11:00',name:'',phone:'',sv:[],rem:30};
  $('#modal .card').innerHTML=`<h3>${id?'Időpont szerkesztése':'Új időpont'}</h3>
- <label>Név</label><input id="an" list="gl" value="${esc(a.name)}" oninput="fillPh()" autocomplete="off"><datalist id="gl">${D.guests.map(g=>`<option value="${esc(g.name)}">`).join('')}</datalist>
+ <label>Vendég</label><select id="gs" onchange="pick()"><option value="">➕ Új vendég</option>${D.guests.map(g=>`<option value="${g.id}" ${g.name==a.name?'selected':''}>${esc(g.name)}</option>`).join('')}</select>
+ <input id="an" placeholder="Új vendég neve" value="${esc(a.name)}" style="display:${D.guests.some(g=>g.name==a.name)?'none':'block'}" autocomplete="off">
  <label>Telefonszám (nem kötelező)</label><input id="aph" type="tel" value="${esc(a.phone)}">
  <label>Dátum</label><input id="ad" type="date" value="${a.date}">
  <div class="row"><div><label>Mettől</label><input id="af" type="time" value="${a.from}" onchange="fixTo()"></div><div><label>Meddig</label><input id="at" type="time" value="${a.to}"></div></div>
  <label>Szolgáltatások</label>${D.svc.map(s=>`<label class="chk"><input type="checkbox" class="sc" value="${s.id}" ${a.sv.some(x=>x.id==s.id)?'checked':''} onchange="calcAp()"><span>${esc(s.n)}</span>${Ft(s.p)}</label>`).join('')}
  <div class="row"><b>Összesen:</b><span class="tot" id="atot"></span></div>
  <label>iPhone naptár értesítés</label><select id="ar">${[[-1,'Nincs értesítés'],[0,'Az időpontkor'],[15,'15 perccel előtte'],[30,'30 perccel előtte'],[60,'1 órával előtte'],[1440,'1 nappal előtte']].map(([v,l])=>`<option value="${v}" ${v==a.rem?'selected':''}>${l}</option>`).join('')}</select>
- <label class="chk"><input type="checkbox" id="acal" checked><span>Mentés után iPhone naptárba küldés</span></label>
+ <label class="chk"><input type="checkbox" id="acal" checked><span>Mentés után hozzáadás az iPhone naptárhoz</span></label>
  <div class="row"><button class="b g" onclick="closeM()">Mégse</button>${id?`<button class="b d" onclick="delAp(${id})">Törlés</button>`:''}<button class="b" onclick="saveAp(${id||0})">Mentés</button></div>`;
  $('#modal').classList.add('on');calcAp();
 }
 const closeM=()=>$('#modal').classList.remove('on');
-const fillPh=()=>{const g=D.guests.find(g=>g.name==$('#an').value);if(g&&!$('#aph').value)$('#aph').value=g.phone||''};
+const pick=()=>{const g=D.guests.find(g=>g.id==$('#gs').value);$('#an').style.display=g?'none':'block';$('#an').value=g?g.name:'';$('#aph').value=g?g.phone||'':''};
 const fixTo=()=>{if($('#at').value<=$('#af').value){const [h,m]=$('#af').value.split(':').map(Number),t=h*60+m+60;$('#at').value=pad(Math.floor(t/60)%24)+':'+pad(t%60)}};
 const chosen=()=>[...document.querySelectorAll('.sc:checked')].map(c=>D.svc.find(s=>s.id==c.value));
 const calcAp=()=>$('#atot').textContent=Ft(chosen().reduce((t,s)=>t+s.p,0));
@@ -112,9 +115,10 @@ async function toCal(a){
  const f=(d,t)=>d.replace(/-/g,'')+'T'+t.replace(':','')+'00',ie=s=>s.replace(/[,;]/g,'\\$&');
  const al=a.rem>=0?`BEGIN:VALARM\r\nACTION:DISPLAY\r\nDESCRIPTION:Időpont\r\nTRIGGER:-PT${a.rem}M\r\nEND:VALARM\r\n`:'';
  const ics=`BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Kozmetika//HU\r\nBEGIN:VEVENT\r\nUID:${a.id}@kozmetika\r\nDTSTAMP:${new Date().toISOString().replace(/[-:]|\.\d+/g,'')}\r\nDTSTART:${f(a.date,a.from)}\r\nDTEND:${f(a.date,a.to)}\r\nSUMMARY:${ie(a.name+' – '+a.sv.map(s=>s.n).join(', '))}\r\nDESCRIPTION:${ie((a.phone?'Tel: '+a.phone+' – ':'')+Ft(a.total))}\r\n${al}END:VEVENT\r\nEND:VCALENDAR`;
- const file=new File([ics],'idopont.ics',{type:'text/calendar'});
- try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file]});return}}catch(e){if(e.name=='AbortError')return}
- const l=document.createElement('a');l.href=URL.createObjectURL(file);l.download='idopont.ics';l.click();
+ const l=document.createElement('a');
+ if(/iP(hone|ad|od)/.test(navigator.userAgent))l.href='data:text/calendar;charset=utf8,'+encodeURIComponent(ics);
+ else{l.href=URL.createObjectURL(new Blob([ics],{type:'text/calendar'}));l.download='idopont.ics'}
+ document.body.appendChild(l);l.click();l.remove();
 }
 V.guest=()=>`<div class="card"><h3>Vendégek (${D.guests.length})</h3>${[...D.guests].sort((a,b)=>a.name.localeCompare(b.name,'hu')).map(g=>`<div class="item"><div><b>${esc(g.name)}</b><div class="mu">${esc(g.phone)||'nincs telefonszám'} · ${D.ap.filter(a=>a.name==g.name).length} alkalom</div></div><button class="b g" onclick="delG(${g.id})">✕</button></div>`).join('')||'<p class="mu">Még nincs mentett vendég.</p>'}</div>
 <div class="card"><h3>Új vendég</h3><input id="gn" placeholder="Név"><input id="gp" type="tel" placeholder="Telefonszám (nem kötelező)"><button class="b" onclick="addG()">Mentés</button></div>`;
